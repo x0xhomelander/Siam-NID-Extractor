@@ -28,7 +28,6 @@ const FIELDS_EXTRA = [
   ["address_bn", "Address", "বাংলা"],
   ["address_en", "Address", "English"],
   ["religion", "Religion", "ধর্ম"],
-  ["issue_date", "Issue Date", "ইস্যু তারিখ"],
 ];
 
 /* ---------------- toast ---------------- */
@@ -196,8 +195,7 @@ Read the document image carefully and return ONLY a JSON object (no markdown, no
   "blood_group": "e.g. B+",
   "birth_place_bn": "birth place in Bangla if printed",
   "birth_place_en": "birth place in English if printed",
-  "religion": "religion if printed",
-  "issue_date": "card issue date YYYY-MM-DD if printed"
+  "religion": "religion if printed"
 }
 
 Rules:
