@@ -45,12 +45,8 @@ function toast(msg, isErr = false) {
 async function refreshStatus() {
   const chip = $("#statusChip");
   const text = $("#statusText");
-  let server = {};
-  try {
-    server = await (await fetch("/api/status")).json();
-  } catch (_) {}
   const hasLocal = !!state.settings.apiKey;
-  const serverReady = server.gemini || server.openrouter || server.custom;
+  const serverReady = false;
   if (hasLocal || serverReady) {
     chip.classList.remove("warn");
     text.textContent = "API key is set";
@@ -95,45 +91,6 @@ $("#keyBarSave").onclick = () => {
 $("#keyBarClear").onclick = () => {
   delete state.settings.apiKey;
   localStorage.setItem("nid.settings", JSON.stringify(state.settings));
-  refreshStatus();
-  toast("Saved key cleared");
-};
-
-/* ---------------- settings ---------------- */
-function openModal() {
-  $("#providerSelect").value = state.settings.provider || "auto";
-  $("#apiKeyInput").value = state.settings.apiKey || "";
-  $("#modelInput").value = state.settings.model || "";
-  $("#baseUrlInput").value = state.settings.baseUrl || "";
-  $("#modal").hidden = false;
-}
-function closeModal() { $("#modal").hidden = true; }
-
-$("#settingsBtn").onclick = openModal;
-$("#statusChip").onclick = openModal;
-$("#closeModal").onclick = closeModal;
-$("#modal").addEventListener("click", (e) => { if (e.target.id === "modal") closeModal(); });
-
-$("#saveSettings").onclick = () => {
-  state.settings = {
-    provider: $("#providerSelect").value,
-    apiKey: $("#apiKeyInput").value.trim(),
-    model: $("#modelInput").value.trim(),
-    baseUrl: $("#baseUrlInput").value.trim(),
-  };
-  localStorage.setItem("nid.settings", JSON.stringify(state.settings));
-  closeModal();
-  refreshStatus();
-  toast("Settings saved");
-};
-
-$("#clearKeyBtn").onclick = () => {
-  state.settings = {};
-  localStorage.removeItem("nid.settings");
-  $("#apiKeyInput").value = "";
-  $("#modelInput").value = "";
-  $("#baseUrlInput").value = "";
-  $("#providerSelect").value = "auto";
   refreshStatus();
   toast("Saved key cleared");
 };
@@ -227,13 +184,13 @@ Read the document image carefully and return ONLY a JSON object (no markdown, no
 
 {
   "name_bn": "full name in Bangla",
-  "name_en": "full name in English/uppercase as printed",
+  "name_en": "full name in English/uppercase as printed; if only Bangla is printed, transliterate it",
   "dob": "date of birth as YYYY-MM-DD (convert Bangla digits)",
   "nid": "NID number in ASCII digits only",
   "father_bn": "father name in Bangla",
-  "father_en": "father name in English if printed",
+  "father_en": "father name in English; if only Bangla is printed, transliterate it to English",
   "mother_bn": "mother name in Bangla",
-  "mother_en": "mother name in English if printed",
+  "mother_en": "mother name in English; if only Bangla is printed, transliterate it to English",
   "address_bn": "address in Bangla, single line, as printed",
   "address_en": "address in English if printed",
   "blood_group": "e.g. B+",
@@ -247,6 +204,7 @@ Rules:
 - Use an empty string for any field that is not visible. Never invent data.
 - Keep Bangla text in Bangla script exactly as printed, do not transliterate.
 - Convert any Bangla numerals to ASCII digits.
+- father_en / mother_en must NEVER be empty when the Bangla name is readable: transliterate the Bangla name into standard English romanization (e.g. মোঃ → Md., রহিমা খাতুন → Rahima Khatun).
 - Output valid JSON only.`;
 
 const BN_MAP = { "০": "0", "১": "1", "২": "2", "৩": "3", "৪": "4", "৫": "5", "৬": "6", "৭": "7", "৮": "8", "৯": "9" };

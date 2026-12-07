@@ -25,9 +25,6 @@
     <button id="statusChip" class="chip" type="button" title="Provider settings">
       <span class="dot"></span><span id="statusText">Checking…</span>
     </button>
-    <button id="settingsBtn" class="icon-btn" type="button" aria-label="Settings">
-      <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7Zm8.9-2.6.1-1-.1-.9 1.9-1.5-1.9-3.3-2.3.8a7.6 7.6 0 0 0-1.6-.9l-.3-2.4H9.3l-.3 2.4c-.6.2-1.1.5-1.6.9l-2.3-.8L3.2 9.5 5 11l-.1.9.1 1-1.9 1.5 1.9 3.2 2.3-.7c.5.4 1 .7 1.6.9l.3 2.4h5.4l.3-2.4c.6-.2 1.1-.5 1.6-.9l2.3.7 1.9-3.2-1.8-1.5Z"/></svg>
-    </button>
   </div>
 </header>
 
@@ -125,37 +122,6 @@
     </section>
   </div>
 </main>
-
-<!-- Settings modal -->
-<div class="modal-backdrop" id="modal" hidden>
-  <div class="modal">
-    <div class="modal-head">
-      <h3>Vision provider</h3>
-      <button class="icon-btn" id="closeModal" type="button">✕</button>
-    </div>
-    <p class="modal-sub">Keys stay in your browser (localStorage) and are sent only with your own extraction requests.</p>
-
-    <label class="lbl">Provider</label>
-    <select id="providerSelect">
-      <option value="auto">Auto (server default)</option>
-      <option value="gemini">Google Gemini</option>
-      <option value="openai">Custom / OpenAI-compatible</option>
-      <option value="openrouter">OpenRouter</option>
-    </select>
-
-    <label class="lbl" id="keyLabel">API key <span class="muted">(optional)</span></label>
-    <input id="apiKeyInput" type="password" placeholder="Paste your API key…" autocomplete="off" />
-    <label class="lbl" id="baseLabel">Base URL <span class="muted">(custom provider)</span></label>
-    <input id="baseUrlInput" type="text" placeholder="https://api.example.com/v1" autocomplete="off" />
-    <label class="lbl">Model <span class="muted">(optional)</span></label>
-    <input id="modelInput" type="text" placeholder="gemini-2.5-flash / gemini-3.5-flash-lite" autocomplete="off" />
-
-    <div class="modal-actions">
-      <button class="btn ghost" id="clearKeyBtn" type="button">Clear saved key</button>
-      <button class="btn primary" id="saveSettings" type="button">Save</button>
-    </div>
-  </div>
-</div>
 
 <div class="toast" id="toast"></div>
 
