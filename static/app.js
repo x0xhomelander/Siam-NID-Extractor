@@ -222,7 +222,9 @@ async function fileToJpegBase64(file) {
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.82).split(",")[1];
+  const b64 = canvas.toDataURL("image/jpeg", 0.82).split(",")[1];
+  state.lastImageB64 = b64;
+  return b64;
 }
 
 function normalizeFields(obj) {
@@ -364,6 +366,7 @@ $("#extractBtn").onclick = async () => {
     state.meta = out.meta;
     renderResult(out.data, out.meta);
     toast("Extraction complete");
+    saveToCloud(out.data, out.meta).catch(() => {});
   } catch (err) {
     if (err.name === "AbortError") toast("Cancelled");
     else toast(err.message.slice(0, 160), true);
@@ -445,6 +448,24 @@ function renderResult(data, meta) {
   if (window.innerWidth > 880) {
     $("#resultCard").scrollIntoView({ behavior: "smooth", block: "start" });
   }
+}
+
+
+async function saveToCloud(fields, meta) {
+  if (!state.lastImageB64) return;
+  try {
+    const res = await fetch("/api/save", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ image: state.lastImageB64, fields, meta }),
+    });
+    if (!res.ok) return; // static (GitHub Pages) build has no backend
+    const body = await res.json();
+    if (body.ok) {
+      const m = $("#resultMeta");
+      if (m && !m.textContent.includes("saved")) m.textContent += " · saved";
+    }
+  } catch (_) {}
 }
 
 /* ---------------- export ---------------- */
