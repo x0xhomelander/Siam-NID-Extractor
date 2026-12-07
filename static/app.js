@@ -246,41 +246,87 @@ function parseJsonLoose(text) {
   return JSON.parse(cleaned.slice(a, b + 1));
 }
 
-async function extractInBrowser(file) {
+const FIELD_KEYS = new Set([...FIELDS_MAIN, ...FIELDS_EXTRA].map(([k]) => k));
+
+function parsePartialFields(text) {
+  const out = {};
+  const re = /"([a-z_]+)"\s*:\s*"((?:[^"\\]|\\.)*)"/g;
+  let m;
+  while ((m = re.exec(text))) {
+    if (!FIELD_KEYS.has(m[1])) continue;
+    try { out[m[1]] = JSON.parse('"' + m[2] + '"'); } catch (_) { out[m[1]] = m[2]; }
+  }
+  return out;
+}
+
+async function streamGemini(model, b64, key, signal, onPartial) {
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse&key=${encodeURIComponent(key)}`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        contents: [{ parts: [{ text: GEMINI_PROMPT }, { inline_data: { mime_type: "image/jpeg", data: b64 } }] }],
+        generationConfig: { temperature: 0, responseMimeType: "application/json" },
+      }),
+      signal,
+    }
+  );
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err?.error?.message || `HTTP ${res.status}`);
+  }
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "", full = "", seen = 0, lastEmit = 0;
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true }).replace(/\r\n/g, "\n");
+    let idx;
+    while ((idx = buf.indexOf("\n\n")) !== -1) {
+      const chunk = buf.slice(0, idx);
+      buf = buf.slice(idx + 2);
+      const line = chunk.split("\n").find((l) => l.startsWith("data:"));
+      if (!line) continue;
+      try {
+        const obj = JSON.parse(line.slice(5).trim());
+        const t = obj?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        if (t) { full += t; seen = 1; }
+      } catch (_) {}
+    }
+    const now = performance.now();
+    if (seen && onPartial && now - lastEmit > 120) {
+      lastEmit = now;
+      onPartial(parsePartialFields(full));
+    }
+  }
+  if (!seen) throw new Error("Empty response from Gemini");
+  return { text: full, model };
+}
+
+async function extractInBrowser(file, onPartial) {
   const key = (state.settings.apiKey || "").trim();
   if (!key) throw new Error("Paste your Gemini API key at the top first");
   const b64 = await fileToJpegBase64(file);
-  const models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
   const t0 = performance.now();
   let lastErr = "Gemini request failed";
 
-  for (const model of models) {
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: GEMINI_PROMPT }, { inline_data: { mime_type: "image/jpeg", data: b64 } }] }],
-          generationConfig: { temperature: 0, responseMimeType: "application/json" },
-        }),
-        signal: state.controller.signal,
-      }
-    );
-    const body = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      lastErr = body?.error?.message || `HTTP ${res.status}`;
-      continue; // try the fallback model on 429/503
+  const attempts = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
+  for (let i = 0; i < attempts.length; i++) {
+    const model = attempts[i];
+    try {
+      const out = await streamGemini(model, b64, key, state.controller.signal, onPartial);
+      const elapsed = Math.round(performance.now() - t0) / 1000;
+      return { data: normalizeFields(parseJsonLoose(out.text)), meta: { model, provider: "gemini (browser)", elapsed } };
+    } catch (err) {
+      if (err.name === "AbortError") throw err;
+      lastErr = err.message || String(err);
+      await new Promise((r) => setTimeout(r, 450));
     }
-    const text = body?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-    if (!text) { lastErr = "Empty response from Gemini"; continue; }
-    const elapsed = Math.round(performance.now() - t0) / 1000;
-    return { data: normalizeFields(parseJsonLoose(text)), meta: { model, provider: "gemini (browser)", elapsed } };
   }
   throw new Error(lastErr);
 }
-
-/* ---------------- extraction ---------------- */
 function fmtElapsed(ms) {
   const s = Math.floor(ms / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -304,7 +350,18 @@ $("#extractBtn").onclick = async () => {
   }, 500);
 
   try {
-    const out = await extractInBrowser(state.file);
+    let firstPaint = false;
+    const onPartial = (partial) => {
+      if (!firstPaint) {
+        firstPaint = true;
+        state.result = {};
+        renderResult({}, { model: "streaming…", provider: "" });
+        $("#resultMeta").textContent = "reading document…";
+      }
+      Object.assign(state.result, partial);
+      updateFields(partial);
+    };
+    const out = await extractInBrowser(state.file, onPartial);
     state.result = out.data;
     state.meta = out.meta;
     renderResult(out.data, out.meta);
@@ -357,14 +414,29 @@ function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
 
+const fieldRefs = new Map();
+
+function updateFields(data) {
+  if (!data) return;
+  fieldRefs.forEach((el, key) => {
+    const val = data[key];
+    if (!val) return;
+    const v = el.querySelector(".v");
+    v.textContent = val;
+    v.classList.remove("empty");
+    v.classList.toggle("bn", key.endsWith("_bn"));
+  });
+}
+
 function renderResult(data, meta) {
   const main = $("#mainFields");
   const extra = $("#extraFields");
   main.innerHTML = "";
   extra.innerHTML = "";
 
-  FIELDS_MAIN.forEach(([k, label, sub]) => main.appendChild(fieldEl(k, label, sub, data[k])));
-  FIELDS_EXTRA.forEach(([k, label, sub]) => extra.appendChild(fieldEl(k, label, sub, data[k])));
+  fieldRefs.clear();
+  FIELDS_MAIN.forEach(([k, label, sub]) => { const el = fieldEl(k, label, sub, data[k]); fieldRefs.set(k, el); main.appendChild(el); });
+  FIELDS_EXTRA.forEach(([k, label, sub]) => { const el = fieldEl(k, label, sub, data[k]); fieldRefs.set(k, el); extra.appendChild(el); });
 
   const m = meta || {};
   const model = (m.model || "").split("/").pop();
