@@ -218,13 +218,13 @@ async function fileToJpegBase64(file) {
     throw new Error("PDF is only supported in the local server version — upload a JPG/PNG image");
   }
   const bitmap = await createImageBitmap(file);
-  const max = 1700;
+  const max = 1500;
   const scale = Math.min(1, max / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
   canvas.width = Math.round(bitmap.width * scale);
   canvas.height = Math.round(bitmap.height * scale);
   canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  return canvas.toDataURL("image/jpeg", 0.88).split(",")[1];
+  return canvas.toDataURL("image/jpeg", 0.82).split(",")[1];
 }
 
 function normalizeFields(obj) {
@@ -249,31 +249,35 @@ function parseJsonLoose(text) {
 async function extractInBrowser(file) {
   const key = (state.settings.apiKey || "").trim();
   if (!key) throw new Error("Paste your Gemini API key at the top first");
-  const model = state.settings.model || "gemini-3.5-flash-lite";
   const b64 = await fileToJpegBase64(file);
-
+  const models = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"];
   const t0 = performance.now();
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        contents: [{ parts: [{ text: GEMINI_PROMPT }, { inline_data: { mime_type: "image/jpeg", data: b64 } }] }],
-        generationConfig: { temperature: 0, responseMimeType: "application/json" },
-      }),
-      signal: state.controller.signal,
+  let lastErr = "Gemini request failed";
+
+  for (const model of models) {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: GEMINI_PROMPT }, { inline_data: { mime_type: "image/jpeg", data: b64 } }] }],
+          generationConfig: { temperature: 0, responseMimeType: "application/json" },
+        }),
+        signal: state.controller.signal,
+      }
+    );
+    const body = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      lastErr = body?.error?.message || `HTTP ${res.status}`;
+      continue; // try the fallback model on 429/503
     }
-  );
-  const elapsed = Math.round(performance.now() - t0) / 1000;
-  const body = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const msg = body?.error?.message || `HTTP ${res.status}`;
-    throw new Error(msg);
+    const text = body?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+    if (!text) { lastErr = "Empty response from Gemini"; continue; }
+    const elapsed = Math.round(performance.now() - t0) / 1000;
+    return { data: normalizeFields(parseJsonLoose(text)), meta: { model, provider: "gemini (browser)", elapsed } };
   }
-  const text = body?.candidates?.[0]?.content?.parts?.[0]?.text || "";
-  if (!text) throw new Error("Empty response from Gemini");
-  return { data: normalizeFields(parseJsonLoose(text)), meta: { model, provider: "gemini (browser)", elapsed } };
+  throw new Error(lastErr);
 }
 
 /* ---------------- extraction ---------------- */
