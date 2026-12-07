@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Siam NID Extractor</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Hind+Siliguri:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/style.css" />
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect rx='22' width='100' height='100' fill='%2316a34a'/><text x='50' y='68' font-size='52' text-anchor='middle' fill='white' font-family='sans-serif'>N</text></svg>" />
+</head>
+<body>
+<div class="aurora"></div>
+
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">N</div>
+    <div>
+      <h1>Siam NID Extractor</h1>
+      <p>Extract text from National ID / Birth Certificate images</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <button id="statusChip" class="chip" type="button" title="Provider settings">
+      <span class="dot"></span><span id="statusText">Checking…</span>
+    </button>
+    <button id="settingsBtn" class="icon-btn" type="button" aria-label="Settings">
+      <svg viewBox="0 0 24 24" width="20" height="20"><path fill="currentColor" d="M12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7Zm8.9-2.6.1-1-.1-.9 1.9-1.5-1.9-3.3-2.3.8a7.6 7.6 0 0 0-1.6-.9l-.3-2.4H9.3l-.3 2.4c-.6.2-1.1.5-1.6.9l-2.3-.8L3.2 9.5 5 11l-.1.9.1 1-1.9 1.5 1.9 3.2 2.3-.7c.5.4 1 .7 1.6.9l.3 2.4h5.4l.3-2.4c.6-.2 1.1-.5 1.6-.9l2.3.7 1.9-3.2-1.8-1.5Z"/></svg>
+    </button>
+  </div>
+</header>
+
+<section class="keybar" id="keybar">
+  <div class="keybar-info">
+    <span class="key-ico">
+      <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M12.65 10A6 6 0 1 0 7 17a5.98 5.98 0 0 0 5.65-4H17v2h2v2h2v-4h-8.35ZM6 14a2 2 0 1 1 0-4 2 2 0 0 1 0 4Z"/></svg>
+    </span>
+    <div>
+      <strong>Gemini API key</strong>
+      <span id="keyBarState">Checking provider…</span>
+    </div>
+  </div>
+  <div class="keybar-form">
+    <input id="keyBarInput" type="password" placeholder="Paste your own API key…" autocomplete="off" spellcheck="false" />
+    <button class="btn primary small" id="keyBarSave" type="button">Save key</button>
+    <button class="mini-btn" id="keyBarClear" type="button" hidden>Clear</button>
+  </div>
+</section>
+
+<main>
+  <section class="upload-card" id="dropZone">
+    <div class="upload-inner">
+      <div class="upload-icon">
+        <svg viewBox="0 0 24 24" width="26" height="26"><path fill="currentColor" d="M12 3l5 5h-3v6h-4V8H7l5-5ZM5 18h14v2H5v-2Z"/></svg>
+      </div>
+      <div class="upload-text">
+        <h2>Upload or capture your NID</h2>
+        <p>JPG, PNG or WEBP · images only in this build</p>
+      </div>
+      <div class="upload-actions">
+        <button class="btn primary" id="uploadBtn" type="button">Upload File</button>
+        <button class="btn ghost camera" id="cameraBtn" type="button">
+          <svg viewBox="0 0 24 24" width="18" height="18"><path fill="currentColor" d="M9 3h6l1.5 2H21a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h4.5L9 3Zm3 5a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0 2a3 3 0 1 1 0 6 3 3 0 0 1 0-6Z"/></svg>
+          Take Photo
+        </button>
+      </div>
+    </div>
+    <input type="file" id="fileInput" accept="image/*,.pdf" hidden />
+    <input type="file" id="cameraInput" accept="image/*" capture="environment" hidden />
+  </section>
+
+  <div class="workspace">
+    <section class="preview-card" id="previewCard" hidden>
+      <div class="card-head">
+        <h3>Document</h3>
+        <div class="head-actions">
+          <button class="mini-btn" id="replaceBtn" type="button">Replace</button>
+          <button class="mini-btn danger" id="clearBtn" type="button">Remove</button>
+        </div>
+      </div>
+      <div class="preview-wrap">
+        <img id="previewImg" alt="Uploaded document preview" />
+        <div class="scanline" id="scanline"></div>
+      </div>
+      <div class="file-meta"><span id="fileName">—</span><span id="fileSize"></span></div>
+      <button class="btn primary wide" id="extractBtn" type="button">Extract Information</button>
+      <button class="btn ghost wide" id="cancelBtn" type="button" hidden>Cancel</button>
+      <p class="hint">Images go straight from your browser to Google Gemini. Your key never leaves this device.</p>
+    </section>
+
+    <section class="empty-state" id="emptyState">
+      <div class="empty-art">
+        <svg viewBox="0 0 200 150" width="220"><defs><linearGradient id="g" x1="0" x2="1"><stop offset="0" stop-color="#22c55e" stop-opacity=".9"/><stop offset="1" stop-color="#0ea5e9" stop-opacity=".5"/></linearGradient></defs><rect x="30" y="20" width="140" height="100" rx="12" fill="none" stroke="url(#g)" stroke-width="2"/><rect x="46" y="40" width="40" height="48" rx="6" fill="none" stroke="url(#g)" stroke-width="2"/><circle cx="66" cy="58" r="9" fill="none" stroke="url(#g)" stroke-width="2"/><path d="M52 82c3-8 9-12 14-12s11 4 14 12" fill="none" stroke="url(#g)" stroke-width="2"/><rect x="100" y="42" width="52" height="6" rx="3" fill="url(#g)"/><rect x="100" y="58" width="40" height="6" rx="3" fill="url(#g)" opacity=".7"/><rect x="100" y="74" width="48" height="6" rx="3" fill="url(#g)" opacity=".5"/></svg>
+      </div>
+      <h2>Nothing extracted yet</h2>
+      <p>Upload an NID image and press <b>Extract Information</b>. Fields will appear here, ready to copy.</p>
+      <ul class="feature-list">
+        <li>Bangla + English names and addresses</li>
+        <li>Auto digit conversion (০১২৩ → 0123)</li>
+        <li>Copy any field in one click</li>
+      </ul>
+    </section>
+
+    <section class="result-card" id="resultCard" hidden>
+      <div class="result-head">
+        <div>
+          <h3>Extracted Information</h3>
+          <p id="resultMeta">—</p>
+        </div>
+        <div class="head-actions">
+          <button class="mini-btn" id="copyAllBtn" type="button">Copy All</button>
+          <button class="mini-btn" id="downloadBtn" type="button">JSON</button>
+        </div>
+      </div>
+      <div class="field-grid" id="mainFields"></div>
+
+      <h4 class="section-title">Parents &amp; Address</h4>
+      <div class="field-grid" id="extraFields"></div>
+
+      <div class="result-foot">
+        <button class="btn ghost" id="printBtn" type="button">Print / Save PDF</button>
+        <button class="btn ghost" id="newScanBtn" type="button">New Scan</button>
+      </div>
+    </section>
+  </div>
+</main>
+
+<!-- Settings modal -->
+<div class="modal-backdrop" id="modal" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Vision provider</h3>
+      <button class="icon-btn" id="closeModal" type="button">✕</button>
+    </div>
+    <p class="modal-sub">Keys stay in your browser (localStorage) and are sent only with your own extraction requests.</p>
+
+    <label class="lbl">Provider</label>
+    <select id="providerSelect">
+      <option value="auto">Auto (server default)</option>
+      <option value="gemini">Google Gemini</option>
+      <option value="openai">Custom / OpenAI-compatible</option>
+      <option value="openrouter">OpenRouter</option>
+    </select>
+
+    <label class="lbl" id="keyLabel">API key <span class="muted">(optional)</span></label>
+    <input id="apiKeyInput" type="password" placeholder="Paste your API key…" autocomplete="off" />
+    <label class="lbl" id="baseLabel">Base URL <span class="muted">(custom provider)</span></label>
+    <input id="baseUrlInput" type="text" placeholder="https://api.example.com/v1" autocomplete="off" />
+    <label class="lbl">Model <span class="muted">(optional)</span></label>
+    <input id="modelInput" type="text" placeholder="gemini-2.5-flash / gemini-3.5-flash-lite" autocomplete="off" />
+
+    <div class="modal-actions">
+      <button class="btn ghost" id="clearKeyBtn" type="button">Clear saved key</button>
+      <button class="btn primary" id="saveSettings" type="button">Save</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
