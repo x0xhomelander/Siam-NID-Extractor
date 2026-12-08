@@ -549,10 +549,7 @@ function collectResultText() {
   return rows.join("\n");
 }
 
-async function copyText(text) {
-  if (navigator.clipboard && window.isSecureContext) {
-    try { await navigator.clipboard.writeText(text); return true; } catch (_) {}
-  }
+function legacyCopy(text) {
   const ta = document.createElement("textarea");
   ta.value = text;
   ta.setAttribute("readonly", "");
@@ -567,6 +564,17 @@ async function copyText(text) {
   try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
   ta.remove();
   return ok;
+}
+
+async function copyText(text) {
+  // execCommand first: it is synchronous and works on mobile keyboards
+  // (incl. clipboard history), while the async Clipboard API often needs
+  // a fresh user gesture per call.
+  if (legacyCopy(text)) return true;
+  if (navigator.clipboard && window.isSecureContext) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (_) {}
+  }
+  return false;
 }
 
 function collectResultItems() {
@@ -589,7 +597,7 @@ $("#copyAllBtn").onclick = async () => {
   for (const text of ordered) {
     const ok = await copyText(text);
     if (ok) okCount += 1;
-    await new Promise((r) => setTimeout(r, 120));
+    await new Promise((r) => setTimeout(r, 60));
   }
   toast(okCount ? `Copied ${okCount} fields individually` : "Copy failed", !okCount);
 };
