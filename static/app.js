@@ -451,22 +451,88 @@ function renderResult(data, meta) {
 }
 
 
+function idbOpen() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open("nid-records", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("pending", { keyPath: "id", autoIncrement: true });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function idbAdd(rec) {
+  return idbOpen().then((db) => new Promise((resolve, reject) => {
+    const tx = db.transaction("pending", "readwrite");
+    tx.objectStore("pending").add(rec);
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error);
+  }));
+}
+
+function idbAll() {
+  return idbOpen().then((db) => new Promise((resolve, reject) => {
+    const out = [];
+    const req = db.transaction("pending", "readonly").objectStore("pending").openCursor();
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (cur) { out.push({ id: cur.value.id, ...cur.value }); cur.continue(); } else resolve(out);
+    };
+    req.onerror = () => reject(req.error);
+  }));
+}
+
+function idbDelete(id) {
+  return idbOpen().then((db) => new Promise((resolve) => {
+    const tx = db.transaction("pending", "readwrite");
+    tx.objectStore("pending").delete(id);
+    tx.oncomplete = () => resolve(true);
+  }));
+}
+
+function markSaved(label, pending) {
+  const m = $("#resultMeta");
+  if (!m) return;
+  m.textContent = m.textContent.replace(/ · (saved|saved locally|queued).*$/, "");
+  m.textContent += ` · ${label}`;
+  if (pending) m.title = "Will sync to GitHub when the server is reachable";
+}
+
+async function pushRecord(rec) {
+  const res = await fetch("/api/save", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ image: rec.image, fields: rec.fields, meta: rec.meta }),
+  });
+  if (!res.ok) throw new Error("no backend");
+  const body = await res.json();
+  if (!body.ok) throw new Error(body.error || "save failed");
+  return body;
+}
+
+async function syncPending() {
+  // Push anything queued while offline / on static hosting.
+  let items = [];
+  try { items = await idbAll(); } catch (_) { return; }
+  for (const rec of items) {
+    try { await pushRecord(rec); await idbDelete(rec.id); } catch (_) { return; }
+  }
+}
+
 async function saveToCloud(fields, meta) {
   if (!state.lastImageB64) return;
+  const rec = { ts: new Date().toISOString(), fields, meta, image: state.lastImageB64 };
   try {
-    const res = await fetch("/api/save", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ image: state.lastImageB64, fields, meta }),
-    });
-    if (!res.ok) return; // static (GitHub Pages) build has no backend
-    const body = await res.json();
-    if (body.ok) {
-      const m = $("#resultMeta");
-      if (m && !m.textContent.includes("saved")) m.textContent += " · saved";
-    }
+    await pushRecord(rec);
+    markSaved("saved");
+    return;
+  } catch (_) {}
+  try {
+    await idbAdd(rec);
+    markSaved("saved locally", true);
   } catch (_) {}
 }
+
+window.addEventListener("load", () => { setTimeout(syncPending, 1500); });
 
 /* ---------------- export ---------------- */
 $("#copyAllBtn").onclick = async () => {
