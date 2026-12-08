@@ -589,7 +589,7 @@ $("#copyAllBtn").onclick = async () => {
   for (const text of ordered) {
     const ok = await copyText(text);
     if (ok) okCount += 1;
-    await new Promise((r) => setTimeout(r, 170));
+    await new Promise((r) => setTimeout(r, 120));
   }
   toast(okCount ? `Copied ${okCount} fields individually` : "Copy failed", !okCount);
 };
