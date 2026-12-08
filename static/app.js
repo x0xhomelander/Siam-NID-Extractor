@@ -569,12 +569,31 @@ async function copyText(text) {
   return ok;
 }
 
+function collectResultItems() {
+  const items = [];
+  document.querySelectorAll(".field").forEach((el) => {
+    const val = (el.querySelector(".v")?.innerText || "").trim();
+    if (!val || val === "Not detected" || val === "—") return;
+    items.push(val);
+  });
+  return items;
+}
+
 $("#copyAllBtn").onclick = async () => {
-  const text = collectResultText();
-  if (!text) { toast("Nothing to copy yet", true); return; }
-  const ok = await copyText(text);
-  toast(ok ? `Copied all ${text.split("\n").length} fields` : "Copy failed — select the text manually", !ok);
+  const items = collectResultItems();
+  if (!items.length) { toast("Nothing to copy yet", true); return; }
+  // Copy each field separately so the keyboard's clipboard history holds
+  // one entry per field. Reverse order => first field ends up newest/top.
+  const ordered = [...items].reverse();
+  let okCount = 0;
+  for (const text of ordered) {
+    const ok = await copyText(text);
+    if (ok) okCount += 1;
+    await new Promise((r) => setTimeout(r, 170));
+  }
+  toast(okCount ? `Copied ${okCount} fields individually` : "Copy failed", !okCount);
 };
+
 
 
 $("#downloadBtn").onclick = () => {
