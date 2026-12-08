@@ -383,6 +383,7 @@ $("#extractBtn").onclick = async () => {
 function fieldEl(key, label, sub, value) {
   const el = document.createElement("div");
   el.className = "field";
+  el.dataset.key = key;
   const has = value && value.trim();
   el.innerHTML = `
     <div class="k">${label} <span class="bn">${sub}</span></div>
@@ -535,19 +536,46 @@ async function saveToCloud(fields, meta) {
 window.addEventListener("load", () => { setTimeout(syncPending, 1500); });
 
 /* ---------------- export ---------------- */
-$("#copyAllBtn").onclick = async () => {
-  if (!state.result) return;
-  const lines = [];
-  [...FIELDS_MAIN, ...FIELDS_EXTRA].forEach(([k, label]) => {
-    if (state.result[k]) lines.push(`${label}: ${state.result[k]}`);
+function collectResultText() {
+  const rows = [];
+  document.querySelectorAll(".field").forEach((el) => {
+    const label = (el.querySelector(".k")?.innerText || "").split("\n")[0].trim();
+    const key = el.dataset.key || "";
+    const suffix = key.endsWith("_en") ? " (English)" : key.endsWith("_bn") ? " (বাংলা)" : "";
+    const val = (el.querySelector(".v")?.innerText || "").trim();
+    if (!val || val === "Not detected" || val === "—") return;
+    rows.push(`${label}${suffix}: ${val}`);
   });
-  try {
-    await navigator.clipboard.writeText(lines.join("\n"));
-    toast("All fields copied");
-  } catch (_) {
-    toast("Copy failed", true);
+  return rows.join("\n");
+}
+
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try { await navigator.clipboard.writeText(text); return true; } catch (_) {}
   }
+  const ta = document.createElement("textarea");
+  ta.value = text;
+  ta.setAttribute("readonly", "");
+  ta.style.position = "fixed";
+  ta.style.top = "-2000px";
+  ta.style.opacity = "0";
+  document.body.appendChild(ta);
+  ta.focus();
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (_) { ok = false; }
+  ta.remove();
+  return ok;
+}
+
+$("#copyAllBtn").onclick = async () => {
+  const text = collectResultText();
+  if (!text) { toast("Nothing to copy yet", true); return; }
+  const ok = await copyText(text);
+  toast(ok ? `Copied all ${text.split("\n").length} fields` : "Copy failed — select the text manually", !ok);
 };
+
 
 $("#downloadBtn").onclick = () => {
   if (!state.result) return;
