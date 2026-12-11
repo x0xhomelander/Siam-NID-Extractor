@@ -66,24 +66,14 @@ module.exports = async (req, res) => {
 
   const fields = body.fields || {};
   const meta = body.meta || {};
-  const { stamp: s, folder, iso } = stamp();
+  const { stamp: s } = stamp();
   const nid = (fields.nid || "unknown").toString().replace(/[^0-9]/g, "") || "unknown";
   const base = `${s}_${nid}`;
-  const imgPath = `images/${folder}/${base}.jpg`;
-  const jsonPath = `records/${folder}/${base}.json`;
-  const record = { saved_at: iso, fields, meta, image_path: imgPath };
+  const imgPath = `images/${base}.jpg`;
 
   try {
     const savedImage = await putFile(repo, imgPath, b64, token, branch, `Add NID image ${base}`);
-    const savedRecord = await putFile(
-      repo,
-      jsonPath,
-      Buffer.from(JSON.stringify(record, null, 2), "utf8").toString("base64"),
-      token,
-      branch,
-      `Add NID record ${base}`
-    );
-    res.status(200).json({ ok: true, repo, image: savedImage, record: savedRecord });
+    res.status(200).json({ ok: true, repo, image: savedImage });
   } catch (err) {
     res.status(502).json({ ok: false, error: err.message });
   }
