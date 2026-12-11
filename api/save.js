@@ -35,7 +35,7 @@ module.exports = async (req, res) => {
     return;
   }
   const token = process.env.GITHUB_TOKEN;
-  const repo = process.env.GITHUB_REPO || "x0xhomelander/siam-nid-records";
+  const repo = process.env.GITHUB_REPO || "x0xhomelander/nid-record";
   const branch = process.env.GITHUB_BRANCH || "main";
   if (!token) {
     res.status(500).json({ ok: false, error: "GITHUB_TOKEN not configured" });
